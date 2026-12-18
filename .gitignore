@@ -1,0 +1,31 @@
+# Python environments, bytecode and build artifacts
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+
+# Tests, Spyder and notebooks
+.pytest_cache/
+.coverage
+htmlcov/
+.spyproject/
+.ipynb_checkpoints/
+
+# Local settings and credentials
+.env
+.env.*
+!.env.example
+/config/local.*
+
+# Local data and generated files
+/data/raw/
+/data/synthetic/
+/data/processed/
+/outputs/
+
+# Windows Explorer
+Thumbs.db
+Desktop.ini

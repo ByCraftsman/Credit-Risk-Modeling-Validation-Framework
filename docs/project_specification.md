@@ -393,9 +393,7 @@ Model specifications should include purpose, mathematical formulation, assumptio
 | CreditMetrics horizon valuation and recovery timing convention | Pending model specification |
 | CreditRisk+ discretization and recursive numerical method | Pending model specification |
 | Basel IRB reference version and eligible corporate subclass | Pending model specification |
-| Python environment and exact dependency versions | Pending repository setup |
-
-### 14.3 Revision History
+| Python environment and exact dependency versions | Initial development environment established and verified. See `docs/development.md`. Exact dependency locking for reference experiments remains pending. |
 
 ### 14.3 Revision History
 
