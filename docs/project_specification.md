@@ -2,22 +2,19 @@
 
 | Document control | Value |
 | --- | --- |
-| Version | 0.2.0 |
-| Status | Draft for review — synthetic loan portfolio design |
-| Last updated | 2026-12-19 |
-| Document path | `docs/project_specification.md` |
+| Last committed version | 0.3.0 · 2026-12-24 |
+| Status | Initial design baseline |
+| Reference portfolio | [Synthetic Portfolio Design v0.3.0](synthetic_portfolio_design.md) |
 
-This specification defines the project scope, shared modeling conventions, architecture, development roadmap and acceptance principles. The [Data Dictionary](data_dictionary.md) defines the shared records. The [Validation Framework](validation_framework.md) defines the checks and reporting policy.
+**Project status.** [Phase 0 setup](development.md#5-phase-0-verification-record) is complete. The loan portfolio design is in place. Phase 1 preparation covers the shared data contract, validation criteria and implementation order. The generator and all 16 models remain at the design stage.
 
-**Project status.** Phase 0 setup is documented in [Development environment](development.md). All 16 models remain planned. The current review covers the proposed loan portfolio (§3.1), the evidence for its assumptions (§6.3) and the provisional settings (§7).
+[Portfolio scope](#31-reference-loan-portfolio) · [Models](#4-model-inventory) · [Baseline](#71-reference-portfolio-and-model-settings) · [Risk measures](#9-risk-measurement-standards) · [Roadmap](#12-development-roadmap) · [Open decisions](#142-open-design-decisions)
 
 ## 1. Project Overview
 
-The Credit Risk Modeling and Validation Framework is an independent Python project for the estimation, simulation, measurement, and validation of corporate credit risk. It is grounded in established credit risk theory, including the FRM Part II Credit Risk Measurement and Management curriculum, and selected banking risk management methodologies.
+This independent Python project covers corporate credit risk estimation, simulation, measurement and validation. It draws on established credit risk theory, the FRM Part II curriculum and selected banking practices.
 
-The framework focuses on corporate lending portfolios and includes a fixed-rate bond portfolio for credit migration analysis. It covers both obligor-level risk estimation and portfolio-level loss modeling, with extensions to economic capital, regulatory capital, concentration risk, and stress testing.
-
-The project is intended for education, technical skill development, and professional portfolio demonstration.
+The framework uses a shared loan portfolio to compare default losses, capital, concentration and stress scenarios. A separate fixed-rate bond portfolio supports credit migration analysis. The project supports independent study, technical training and professional portfolio work.
 
 ## 2. Project Objectives
 
@@ -34,7 +31,7 @@ The project is intended for education, technical skill development, and professi
 
 - Corporate obligors, lending facilities, and a simplified fixed-rate corporate bond portfolio.
 - Physical and risk-neutral default probability estimation, with explicit separation of probability measures.
-- Fixed and stochastic LGD, with deterministic drawn and undrawn exposure with credit conversion factors (CCFs).
+- Fixed and stochastic LGD. Deterministic EAD based on drawn balances, available undrawn amounts and credit conversion factors (CCFs).
 - Default-only and credit migration loss distributions.
 - Analytical, Monte Carlo, and recursive loss distribution methods.
 - Economic capital, selected Basel corporate IRB risk-weight functions, concentration risk, and credit stress testing.
@@ -44,21 +41,18 @@ Retail credit, full accounting impairment (IFRS 9/CECL), counterparty risk and X
 
 Hazard-rate calibration may use a simplified credit instrument repricing method.
 
-### 3.1 Proposed Loan Portfolio
+### 3.1 Reference Loan Portfolio
 
-The proposed portfolio consists of USD-denominated commercial and industrial (C&I) loans held by a hypothetical U.S. commercial bank. Middle-market firms would account for most borrowers. A smaller group of large corporates would allow the project to examine how much a few large exposures contribute to portfolio risk.
+The reference book covers one hypothetical U.S. commercial bank’s share of USD-denominated commercial and industrial (C&I) loans. Eligible borrowers are U.S. nonfinancial companies that are performing on the snapshot date and rely on general corporate cash flows for repayment. Use annual revenue from the latest full fiscal year available on that date.
 
-| Dimension | Proposed scope |
-| --- | --- |
-| Borrowers | U.S. nonfinancial companies performing on the as-of date |
-| Facilities | Term loans and revolving credit facilities. Measure only the bank’s own share of each commitment. |
-| Repayment | Focus on general corporate cash flows. Exclude specialized lending such as project finance and income-producing real estate finance. |
-| Portfolio boundary | Exclude small-business, financial institution and public-sector lending from this loan sample. CreditMetrics uses a separate bond portfolio. |
-| Horizon | Hold the initial positions fixed over one year under the conventions in §7.2. |
+| Segment | Annual revenue | Distinct borrowers |
+| --- | --- | ---: |
+| Middle market (MM) | USD 10 million through USD 250 million, inclusive | 800 |
+| Large corporate (LC) | Over USD 250 million and up to USD 100 billion | 200 |
 
-**Borrower mix is measured by distinct obligor count.** Count a borrower with three facilities once and sum the three facility EADs to obtain its exposure. Report each segment’s share of borrowers and share of total EAD separately. The size measure, cutoffs and proportions remain open. A commercial segment label alone does not determine an IRB classification.
+Include term loans and revolving credit facilities, both senior. Exclude borrowers outside these bands, financial institutions, public-sector borrowers and specialized lending such as project finance and income-producing real estate finance. Commercial segments do not determine IRB eligibility.
 
-These scope choices apply to the proposed synthetic loan book. M02–M04 may use separate observed samples under the compatibility rules in §5.3.
+Count each borrower once and aggregate its facilities before measuring exposure shares. M02–M04 may use separate samples under §5.3. M10 uses its own bond positions.
 
 ## 4. Model Inventory
 
@@ -87,40 +81,28 @@ The following 16 workstreams define the agreed project scope. The implementation
 
 ### 5.1 Logical Workflow
 
-```text
-Reference Data / Synthetic Data / Public Observations
-                         |
-                Data & Portfolio Layer
-                         |
-         Parameter Estimation / Selection
-                         |
-            Baseline Portfolio Snapshot
-                         |
-          Baseline or Derived Stress Inputs
-                         |
-        +----------------+------------------+
-        |                |                  |
- Loan Portfolio     Bond Portfolio     Analytical / IRB
- Default Loss       CreditMetrics      Capital Models
- Engines            Valuation Path     (Loan Portfolio)
-        |                |                  |
-        +------- Risk Measurement      Capital / RWA
-                         |                  |
-                         +------------------+
-                         |
-         Concentration / Scenario Comparisons
-                         |
-              Experiments & Reporting
-
- Validation applies across every layer.
+```mermaid
+flowchart TD
+    A["Loan records and reference data"] --> B["Select PD, assign LGD and calculate EAD"]
+    B --> C["Reference loan snapshot"]
+    C --> D["Baseline or stressed loan inputs"]
+    D --> E["Default losses"]
+    D --> F["ASRF and IRB capital"]
+    G["Bond positions and market data"] --> H["CreditMetrics revaluation"]
+    H --> I["Risk measures by portfolio"]
+    E --> I
+    I --> J["Experiments and reporting"]
+    F --> J
 ```
+
+Validation applies at every stage. The loan and bond paths share risk measurement methods and retain separate loss distributions.
 
 ### 5.2 Module Responsibilities
 
 | Module | Responsibility |
 | --- | --- |
-| `data` | Load, generate, validate and prepare reference and portfolio data |
-| `pd`, `lgd`, `ead` | Estimate individual credit risk parameters |
+| `data` | Prepare reference data, generate borrowers and facilities, and validate portfolio records |
+| `pd`, `lgd`, `ead` | Map or estimate PD, assign or model LGD, and calculate facility EAD |
 | `portfolio` | Generate default-only or migration-based loss distributions |
 | `valuation` | Revalue fixed-rate bonds under rating and recovery scenarios |
 | `risk` | Calculate common risk measures and concentration indicators |
@@ -130,104 +112,85 @@ Reference Data / Synthetic Data / Public Observations
 
 ### 5.3 Integration Rules
 
-- In Bernoulli-based default models, each obligor has one binary default indicator per scenario shared by all its facilities. CreditRisk+ instead uses one Poisson event count per obligor with aggregated loss severity. LGD and EAD are facility-level quantities.
-- A selected PD estimate must be associated with an obligor, as-of date, horizon, probability measure, model and calibration metadata. Alternative PD estimates must not overwrite each other.
-- Default-only loan models use a common performing-obligor portfolio snapshot with physical one-year PDs, unless an explicitly separate experiment specifies otherwise. Alternative PD estimates may enter only when obligor identity, horizon, measure and calibration basis are compatible.
-- Independent and Gaussian factor models share simulation and risk measurement utilities where appropriate. CreditRisk+ retains its Poisson approximation and distinct distribution engine.
-- Simulation engines return portfolio loss samples. Recursive engines return loss support and associated probability masses. Common risk functions support both representations without treating probability masses as equally weighted observations. Record loss definition, portfolio/snapshot identifier, as-of date, currency, horizon, probability measure, model and scenario with each result.
-- CreditMetrics uses a separate bond portfolio and valuation path. Compare default-only and migration-inclusive losses on the same bond positions and compatible horizon valuation basis. Do not combine the bond and loan portfolios without an explicit reconciliation.
-- ASRF and Basel IRB use analytical capital calculations that can run independently of simulation engines. Regulatory parameter transformations must not silently alter the economic-risk inputs.
-- Stress scenarios use copies or derived configurations of the baseline portfolio. Preserve the original data. Each model must declare supported parameter shocks and scenario types and flag unsupported shocks explicitly.
-
-Detailed table schemas belong in `data_dictionary.md`. Model interfaces belong in the relevant model specification.
+- **PD selection.** Preserve each estimate with its model and calibration metadata. For the reference snapshot, select one compatible one-year physical PD per borrower before joining facilities. Check identity, as-of date, horizon, measure, event, population and calibration basis.
+- **Snapshot identity.** Reuse the same snapshot across engines, simulation seeds and path counts when inputs are unchanged. Changes to positions, base inputs or selected PDs create a new snapshot. Record the reason for each variant.
+- **Default events.** In M07–M09, one obligor default indicator applies to all of its facilities on each path. M11 uses one Poisson count per obligor. Aggregate facility losses at the obligor level in both cases (§9.1).
+- **Loss distributions.** Reuse simulation utilities across M07–M09 where practical. Simulations return loss samples. Recursive methods return loss amounts and probability masses. Preserve weights and record the loss definition, portfolio and snapshot IDs, as-of date, currency, horizon, measure, model and scenario.
+- **Bond valuation.** Compare default-only and migration losses on the same bonds using a consistent horizon valuation basis. Any combined analysis of loans and bonds requires explicit reconciliation.
+- **Capital.** M12 and M13 can run independently of simulation. Keep regulatory transformations separate from economic inputs.
+- **Stress.** Derive scenario inputs from a preserved baseline. Declare supported shocks and flag unsupported ones. Report actual stressed EAD and use it for stressed exposure shares. Never rescale a stressed book to the baseline target.
 
 ## 6. Data Strategy
 
 ### 6.1 Data Sources and Use
 
-| Dataset | Planned source | Purpose |
-| --- | --- | --- |
-| Rating statistics and transition matrices | Public rating-agency research or explicitly synthetic tables | Rating-based PD, CreditMetrics |
-| Corporate market and balance-sheet data | Publicly accessible market and financial data or synthetic examples | Merton Model |
-| Corporate bankruptcy / default observations | Suitable public labeled data, if available | Logistic Regression estimation and empirical assessment |
-| Credit spread / instrument data | Public data where suitable, otherwise synthetic term structures | Hazard-rate calibration and repricing |
-| Corporate loan portfolio | Reproducible synthetic data | Shared default-only modeling, capital, concentration and stress experiments |
-| Corporate bond portfolio | Synthetic contractual cash flows and reference yield curves | CreditMetrics |
-| Macroeconomic observations | Public economic data, where justified | Optional scenario calibration and context |
+| Use | Source and scope |
+| --- | --- |
+| Reference loans | See [Synthetic Portfolio Design, §§1–5](synthetic_portfolio_design.md#1-shared-loan-portfolio) for reproducible construction and diagnostics. |
+| M01 physical PD | S&P Global Ratings’ 2024 default study, Table 25, U.S. panel, Y1. The [rating map](synthetic_portfolio_design.md#27-credit-rating-distribution-and-pd-mapping) applies historical issuer frequencies to synthetic grades. |
+| M02–M04 estimation | Market and financial data, labeled corporate outcomes and credit spreads where suitable. Label any synthetic demonstration explicitly. |
+| M10 migration | Separate bond cash flows and reference yield curves. Select a compatible public or synthetic transition matrix. The M01 grade map alone cannot determine migration probabilities. |
+| M16 stress | Public macroeconomic series may inform scenarios where justified. |
 
-Availability, licenses, definitions, historical coverage, and representativeness must be checked before using external datasets. A bankruptcy label is not automatically equivalent to a regulatory default label. If empirical estimation is infeasible, a clearly labeled synthetic demonstration may be used without claiming predictive validity.
+Check access, licensing, coverage, definitions and representativeness before using external data. For empirical studies, specify the observation date, event, prediction window and sample selection. Distinguish bankruptcy from regulatory default. Limit predictors to information available on the observation date. Use time-based or obligor-based splits where feasible to prevent leakage. Avoid artificial matches across unrelated populations.
 
 ### 6.2 Shared Data Entities
 
-Initial entities include `obligors`, `facilities`, `rating_parameters`, `pd_estimates`, `transition_matrix`, `bond_positions`, `rating_yield_curves`, and `stress_scenarios`. Model-specific market data and training observations remain separate where appropriate.
+The [Data Dictionary](data_dictionary.md#3-core-records) defines the initial contract for `obligors`, `facilities`, `rating_parameters` and `pd_estimates`. Planned extensions include `transition_matrix`, `bond_positions`, `rating_yield_curves` and `stress_scenarios`.
 
-All external data must retain source and reference-period information. Synthetic data must retain generation settings, seed, and version. Raw, reference, synthetic, and processed data are distinguished. Data derived from different populations must not be joined solely to create an artificial matched sample. For empirical models, define the observation date, default or bankruptcy event, prediction window and sample selection rules. Prevent look-ahead and target leakage. Use obligor-aware or temporal sample splits where the data permit, and disclose any limits on calibration.
+Keep revenue, segment, product type, allocation shares, size scores and limit diagnostics local to the generator until another module needs them. Document any new shared field and its checks in the Data Dictionary.
+
+Distinguish raw, reference, synthetic and processed data. Record sources and reference periods for observations. Record the generator version, settings and seed for synthetic data. Source periods and the snapshot date serve different purposes.
 
 ### 6.3 Evidence for Portfolio Assumptions
 
-Use public observations where they fit the modeled population. When a source supports only a pattern or range, record what the project chose and why. The evidence for a value and the decision to adopt it are separate.
+| Basis | Example |
+| --- | --- |
+| Empirically supported | The reported one-year default frequency for a specified historical issuer cohort |
+| Empirically informed | Applying that frequency to a synthetic bank borrower with the corresponding grade |
+| Illustrative assumption | Fixing borrower counts by sector to control comparisons |
 
-| Basis | When to use it | Example |
-| --- | --- | --- |
-| Empirically supported | A documented estimate matches the intended population, unit, event and horizon closely enough for the stated use. | A one-year default rate computed for a specified grade and cohort. |
-| Empirically informed | Evidence supports a relationship or plausible range. The project chooses the exact specification. | Allowing unused commitments to vary with borrower size while selecting a synthetic distribution. |
-| Illustrative assumption | The setting serves a controlled comparison, a teaching example or a computational test. | A target of 1,000 obligors for a controlled comparison. |
-
-For material inputs, document the source and period where applicable, the unit of observation, any transformation, the remaining judgment and the effect on model comparisons. Prioritize sensitivity checks for PD, LGD, CCF, large exposures and dependence. Keep prescribed regulatory treatments in M13 separate from economic estimates.
-
-Distinguish a facility commitment from a borrower’s total commitments across lenders and from the bank’s own EAD (§14.1). Likewise, a historical default rate may be well supported for rated issuers while its application to synthetic bank borrowers remains an assumption.
+The [design appendices](synthetic_portfolio_design.md#guide-to-the-appendices) document the sources and transformations. Federal Reserve stress estimates inform the [economic CCF](synthetic_portfolio_design.md#g2-evidence-for-the-baseline-inputs). Global Credit Data recoveries inform the [fixed LGD assumption](synthetic_portfolio_design.md#j1-recovery-evidence-and-scope). Assess sensitivity to PD, LGD, CCF, large exposures and dependence. Keep M13 regulatory treatments separate.
 
 ## 7. Common Modeling Assumptions
 
-### 7.1 Initial Baseline Configuration
+### 7.1 Reference Portfolio and Model Settings
 
-All settings below are provisional. They serve the planned experiments and carry no claim of bank-specific calibration or regulatory approval. The current shared conventions apply until a revision is documented in the affected specifications and tests. Configuration files will hold the executable settings.
+| Reference loan book | Baseline |
+| --- | --- |
+| Borrowers and facilities | 1,000 distinct borrowers (§3.1), each with one to three facilities |
+| Industry allocation | Ten selected 2022 U.S. NAICS sectors, each with 80 MM and 20 LC borrowers |
+| Bank commitment | USD 75 million limit per obligor on drawn plus available undrawn balances across all eligible facilities |
+| Total loan EAD | USD 10 billion after credit conversion, excluding M10 bonds |
+| PD (M01) | One cumulative one-year physical PD per obligor, mapped from A, BBB, BB or B |
+| LGD (M05) | Fixed at 25% for each reference facility, applied to its full EAD |
+| EAD (M06) | Drawn balance plus the CCF-adjusted available undrawn amount (§9.1) |
 
-| Parameter | Working assumption | Review focus |
-| --- | --- | --- |
-| Portfolio | Synthetic U.S. C&I loan portfolio (§3.1) | Borrower eligibility, segment definitions and product mix |
-| Number of obligors | 1,000 | Largest obligor weights and portfolio granularity |
-| Facilities per obligor | 1–3 | Frequency of each count and product combinations |
-| Total baseline loan EAD | USD 10 billion after CCF application | Implied borrower and facility sizes |
-| Number of sectors | 10 | Industry mapping, sector weights and factor structure |
-| Base currency | USD | Consistent units across the loan snapshot |
-| Risk horizon | 1 year | Default observation window and remaining maturity |
-| Default-only probability measure | Physical (P) | Compatibility of selected PDs with the loss model |
-| Baseline PD | Rating-based one-year PD | Grade mix, default definition and calibration population |
-| Baseline LGD | Fixed at the facility level | Variation across facilities and the treatment of collateral and seniority |
-| Baseline EAD | Drawn exposure plus CCF-adjusted undrawn exposure | Utilization and undrawn availability by product |
-| Baseline dependence | Independent defaults | Analytical benchmark for M07 and controlled comparison in E02 |
-| Risk confidence levels | 95%, 99%, 99.9% | Precision of each VaR and ES estimate |
-| Initial Monte Carlo paths | 100,000 | Increase as needed to meet tail precision criteria |
-| Initial random seed | 42 | Reproduce a run and assess stability with other seeds |
+**Portfolio construction.** Keep [facility terms](synthetic_portfolio_design.md#24-facility-terms-and-ead) fixed while solving for a common scale. Apply the cap to each borrower’s combined commitment at every trial scale. Recompute EAD from final balances and reconcile it to the target. Stop if the target is infeasible. Do not apply a second multiplier to final balances. This adopts the [scaling rule in Synthetic Portfolio Design §3.2](synthetic_portfolio_design.md#32-solve-for-commitments-and-ead-together).
 
-Dividing USD 10 billion by 1,000 obligors gives a mean EAD of USD 10 million per obligor. Mean facility EAD depends on the actual number of facilities. The range of one to three facilities per borrower leaves the probabilities of each count open. Review both means alongside the median, upper quantiles and largest exposure weights before accepting the design.
+**Realized exposures.** Within each segment, fix sector counts and grade counts separately. Assign grades without sector quotas. Facility counts follow the [product probabilities](synthetic_portfolio_design.md#23-facility-structure-and-allocation). Report realized EAD shares without forcing them to match borrower shares. Compute expected loss from the actual snapshot.
 
-If the USD 10 billion target is retained, apply a common scale factor to the initial drawn and undrawn balances using total loan EAD after CCF application. Recheck the resulting facility sizes. Exclude bond positions from the target and size them separately. Preserve the actual change in EAD after a stress shock without rescaling.
+**Model comparisons.** M07 provides the independent-default benchmark. Report risk at 95%, 99% and 99.9% confidence. The initial Monte Carlo settings are 100,000 paths and seed 42. Assess precision separately for VaR and ES and increase paths as needed. At 99.9%, the ES tail has the weight of only 100 equally weighted paths in the initial run.
 
 ### 7.2 Shared Conventions
 
-- Store probabilities, rates and correlations as decimals, monetary amounts in USD, and maturities in years. Report percentages or scaled monetary units only at the presentation layer.
-- Report losses as positive amounts, with larger values indicating greater losses. Migration-based losses may be negative when credit improvement produces a gain.
-- For the baseline default-only model, include obligors that are performing at the start of the horizon. Ignore interim default timing, discounting, and contractual amortization initially. Restrict baseline facilities to those with contractual remaining maturities covering the full risk horizon, or document an explicit alternative exposure treatment. Define the default event and observation window in each relevant data/model specification.
-- Treat default as absorbing for rating migration. Transition probabilities must be nonnegative, all rows must sum to one, and the default row must be absorbing. Document the treatment of withdrawn or unrated observations before normalizing any reference matrix. Align rating-based PDs with the default column when those inputs represent the same horizon, population and calibration basis.
-- In the simplified baseline, LGD and CCF lie in [0, 1]. Empirical estimates and regulatory treatments can follow different bounds.
-- Distinguish physical and risk-neutral probabilities. Do not substitute a spread-implied PD into a physical capital model without an explicit and justified mapping.
-- Distinguish unconditional PD from scenario-conditional PD and point-in-time from through-the-cycle concepts when supported by data. Higher Gaussian credit factors indicate better credit conditions. Adverse shocks lower those factors.
-- The one-year risk horizon is distinct from contractual maturity and IRB effective maturity. Hazard-rate term structures and bond valuation may use longer maturities.
-- For CreditMetrics, use physical rating-transition probabilities for economic loss simulation and consistently specified market discount curves for valuation. Define the horizon valuation reference, cash flows, recovery convention and discount curves before comparing migration scenarios.
+- **Units and signs.** Store amounts in USD, maturities in years, and probabilities, rates and correlations as decimals. Scale only for presentation. Positive losses reduce value. Migration gains produce negative losses.
+- **Default event.** For the performing reference borrowers, use the first qualifying issuer default over the next year, including selective default under the [source convention](synthetic_portfolio_design.md#i1-rating-scale-and-default-event). Apply the same event to all facilities in Bernoulli models. Document other populations and event definitions separately.
+- **Exposure and maturity.** Hold positions fixed over the year. Require at least one year of remaining contractual maturity. A term of exactly one year qualifies. Ignore interim default timing, amortization and discounting in baseline loan losses. Distinguish the risk horizon, contractual term and M13 effective maturity.
+- **Parameter bounds.** Baseline LGD and CCF lie in [0, 1]. Product terms and the common LGD apply to the reference book. Independent test cases and model variants use their own specified inputs. Empirical and regulatory treatments can have different bounds.
+- **Probability measures.** Keep physical and risk-neutral PDs separate. A spread-implied PD requires a justified mapping before use in a physical model. Distinguish unconditional from scenario-conditional PD and, where supported, point-in-time from through-the-cycle PD.
+- **Factors.** Higher Gaussian credit factors represent better conditions. Adverse shocks lower them.
+- **Migration.** Use physical transition probabilities and market discount curves. Require nonnegative probabilities, unit row sums and an absorbing default state. Address withdrawn and unrated observations before normalization. Align the default column with M01 only for matching horizons, populations, events and calibration bases. Specify cash flows, recovery and the horizon valuation reference before comparing losses.
 
-### 7.3 Baseline Assumptions Review
+### 7.3 Baseline Review and Reassessment
 
-Review the proposed design from three perspectives before selecting the reference configuration. Revisit decisions when later experiments reveal material sensitivities.
+| Perspective | Review question |
+| --- | --- |
+| Economic realism | Are exposure sizes, utilization and concentration plausible given the source populations and reporting units? |
+| Theoretical and modeling justification | Does each comparison isolate its intended mechanism and disclose changes in other inputs? |
+| Numerical and computational feasibility | Can the solver and loss engines meet the required accuracy within available memory and runtime? |
 
-| Perspective | What to assess | Implications for the project |
-| --- | --- | --- |
-| Economic realism | Compare borrower counts, facility sizes, utilization, rating mix and exposure concentration with relevant reference data. Explain differences in population and measurement. | Check whether the proposed segment mix and exposure distribution can coexist with the aggregate EAD target. |
-| Theoretical and modeling justification | State which mechanism each simplification isolates and which inputs stay fixed. | Use a common snapshot for dependence comparisons. Use separate controlled variants for granularity, concentration and stress experiments. |
-| Numerical and computational feasibility | Assess path counts, memory, repeated runs and loss discretization at the required precision. | With 100,000 equally weighted paths, the 99.9% ES tail has the weight of only 100 paths. Assess VaR and ES stability separately in E12. |
-
-Keep borrower size and facility type in the portfolio design and generation diagnostics until another module needs them. When a detail becomes a shared input, define its unit, allowed values and validation rules in the Data Dictionary and update the affected tests.
+Investigate material inconsistencies or sensitivities before revising assumptions. Retain the original draws when diagnosing a snapshot. Report differences from design illustrations without resampling to improve the fit.
 
 ## 8. Mathematical Notation
 
@@ -297,9 +260,9 @@ UL refers to standard deviation throughout this project. EC refers to the VaR-mi
 
 ### 9.3 Capital and Concentration
 
-- The ASRF benchmark represents asymptotic loss risk under a single systematic factor, conditional independence and vanishing obligor concentration. The homogeneous Vasicek formula is a special case. Heterogeneous portfolios use exposure-weighted conditional losses. It is not a full finite-portfolio loss engine.
+- The ASRF benchmark represents asymptotic loss risk under a single systematic factor, conditional independence and vanishing obligor concentration. The homogeneous Vasicek formula is a special case. Heterogeneous portfolios use exposure-weighted conditional losses. Use finite-portfolio engines to capture residual name concentration.
 - For the selected IRB scope, report facility-level $K_{ij}$, illustrative required capital ($K_{ij}EAD_{ij}^{IRB}$), and RWA ($12.5K_{ij}EAD_{ij}^{IRB}$) separately. Sum currency amounts across facilities. Regulatory inputs, including effective maturity and applicable parameter rules, remain separate from economic-risk inputs. These calculations do not represent actual bank capital holdings or total regulatory capital requirements.
-- For concentration analysis, compute exposure-based HHI at obligor and sector levels using normalized EAD shares, alongside top-N exposure shares. Define any risk contribution allocation in its model specification.
+- Aggregate facility EAD by obligor before ranking exposures. Report name and sector HHI using normalized EAD shares, plus top-N name shares. These [portfolio diagnostics](synthetic_portfolio_design.md#4-portfolio-diagnostics) start in Phase 1. M15 defines risk contribution allocation.
 - CreditMetrics losses must use a separately documented horizon valuation reference. Do not aggregate migration loss with default-only loss without reconciling the definitions.
 
 ## 10. Experiment Design
@@ -307,46 +270,42 @@ UL refers to standard deviation throughout this project. EC refers to the VaR-mi
 | ID | Experiment | Main comparison or control |
 | --- | --- | --- |
 | E01 | PD estimation | Model-specific estimation, sensitivity and diagnostics. Compare absolute PDs only when population, horizon and measure are compatible |
-| E02 | Default dependence | Independent vs. one-factor vs. multi-factor, holding marginal PD, LGD and EAD fixed |
+| E02 | Default dependence | Compare M07–M09 on one snapshot with fixed sector assignments, marginal PDs, LGDs and EADs |
 | E03 | Alternative loss engines | Gaussian factor models vs. CreditRisk+. Align portfolio inputs and match dependence or loss moments where feasible. Disclose remaining differences |
 | E04 | Credit migration | Default-only vs. migration effects under a clearly reconciled valuation basis |
 | E05 | Stochastic severity | Fixed vs. random LGD. Hold default-conditioned mean severity and other risk inputs fixed where feasible |
 | E06 | Adverse PD–LGD dependence | Independent vs. systematic-factor-dependent severity. Monitor changes in conditional severity and EL |
 | E07 | Portfolio granularity | Finite simulation vs. Vasicek/ASRF using comparable parameters and increasingly granular exposures |
 | E08 | Capital comparison | Economic capital vs. ASRF and illustrative IRB capital. Reconcile confidence levels, inputs and maturity treatment |
-| E09 | Name concentration | Vary obligor weights while controlling total EAD, exposure-weighted PD/LGD mix and EL where feasible |
-| E10 | Sector concentration | Vary sector weights and factor exposure while controlling other portfolio characteristics |
+| E09 | Name concentration | Reuse draws and vary name weights at fixed total EAD. Control the EAD-weighted PD/LGD mix and EL where feasible and report any drift |
+| E10 | Sector concentration | Vary sector weights in a separate snapshot, preserving obligor EAD, PD and LGD where feasible. Change factor loadings separately |
 | E11 | Credit stress | Isolated and combined parameter shocks and sector-specific scenarios |
 | E12 | Numerical stability | Simulation count, seed variation, discretization and recursive computation accuracy |
 
-Report realized controls, deviations, and uncertainty. Use common random numbers when appropriate for paired experiments. CreditRisk+ may assign multiple Poisson events to one obligor and has a different support from Bernoulli losses. Explicitly assess the effect of this approximation, especially for high-PD obligors.
+Report realized controls, deviations and uncertainty. Use common random numbers for paired comparisons where appropriate. Assess the effect of multiple Poisson events in CreditRisk+, particularly for high-PD obligors.
 
-Scenario-conditional loss distributions and distributions computed under stressed unconditional parameters are distinct. Avoid double-counting the same macroeconomic shock through both conditional PD and an unconditional PD multiplier. Scenario assumptions are illustrative unless supported by documented empirical calibration. Compare baseline and stressed results with consistent loss definitions and report actual stressed EAD alongside changes in risk amounts and rates. For fixed-factor scenarios, label conditional risk measures separately from stressed unconditional risk measures.
+Distinguish conditional loss distributions at fixed factors from distributions under stressed unconditional parameters. Avoid counting the same shock twice. Label scenarios as illustrative unless calibrated. Compare changes in risk amounts and rates using consistent loss definitions, and report the actual stressed EAD (§5.3).
 
 ## 11. Validation Principles
 
-Validation applies throughout development.
+Apply the [Validation Framework](validation_framework.md) throughout development. Define expected results, tolerances and failure criteria before testing.
 
-- Data integrity, key uniqueness, referential integrity, admissible values and units.
-- Mathematical verification against analytical solutions and independently constructed examples.
-- Numerical accuracy, convergence, reproducibility, solver diagnostics and boundary cases.
-- Statistical verification of simulated marginals, dependence and distribution properties with suitable sampling tolerances.
-- Benchmarking against alternative methods under compatible assumptions.
-- Empirical discrimination, calibration and stability assessment when representative observations and suitable sample designs are available.
-- Documentation of limitations, failures, unresolved discrepancies and permitted uses.
+- **Data integrity.** Check keys, joins, dates, units and ranges. Reconcile balances and exposures across levels. Apply the [portfolio checks](synthetic_portfolio_design.md#51-planned-checks) to the reference generator.
+- **Mathematical verification.** Use independent examples, analytical results and boundary cases. Preserve tests with heterogeneous inputs even when the reference book uses a common value.
+- **Numerical and statistical checks.** Assess solver residuals, reproducibility, convergence and tail precision. Check simulated marginals and dependence using the appropriate sampling design. For discrete distributions, check nonnegativity, total mass, truncation and discretization error.
+- **Benchmarking.** Align inputs, horizons, measures and loss definitions. Explain residual differences.
+- **Empirical validation.** Assess discrimination, calibration and stability separately on suitable observed outcomes, accounting for sampling and class prevalence. Synthetic experiments can verify behavior but cannot establish predictive accuracy.
 
-Synthetic data can support implementation verification and behavior analysis, but cannot establish real-world predictive accuracy. Simple independent-default statistical tests must not be applied without considering default dependence and sampling design. Tail estimates require explicit convergence assessment rather than reliance on a fixed simulation count. For discrete loss engines, check probability mass, truncation error, nonnegativity and discretization sensitivity. For empirical PD estimation, distinguish ranking performance from probability calibration and account for sampling design and class prevalence.
-
-Each model must define its acceptance criteria before implementation testing. The shared validation policy is defined in `validation_framework.md`. Individual model specifications will document tests and tolerances. Material failed checks block acceptance. Non-material exceptions and unavailable empirical validation must be recorded with their implications and limits on use. Passing implementation checks alone does not establish empirical validity.
+Record planned checks separately from completed results. Material failures block acceptance for the affected use. Document exceptions, limitations and any unavailable empirical evidence.
 
 ## 12. Development Roadmap
 
-Preparation for Phase 1 covers the baseline review in §7.3 and the synthetic portfolio design. Resolve the inputs needed by M01, M05 and M06 before implementing the generator. Later phases will assess simulation convergence and model-specific tolerances.
+The first implementation milestone is a reproducible loan snapshot. Select one M01 estimate per borrower, obtain facility LGD from M05 and compute EAD from final balances with M06. Phase 1 checks the resulting exposures and losses on default before Phase 2 simulates defaults.
 
 | Phase | Development scope | Exit condition |
 | --- | --- | --- |
 | 0 | Project specification, data dictionary, validation policy and repository setup | Shared design and conventions documented |
-| 1 | Rating-based PD, fixed LGD, CCF and synthetic portfolio | Validated common portfolio and reproducible generation |
+| 1 | Rating-based PD (M01), fixed LGD (M05), EAD (M06) and portfolio generation | Reproduce the snapshot, reconcile exposures and event losses, and pass the specified generator and contract checks |
 | 2 | Independent defaults, common simulation and risk measures | Analytical moments and risk measure tests pass |
 | 3 | One-factor, multi-factor and Vasicek/ASRF | Marginal, dependence and analytical benchmark checks completed |
 | 4 | Merton, logistic regression and hazard rates | Model-specific estimation and validation documented with data limitations disclosed |
@@ -356,106 +315,61 @@ Preparation for Phase 1 covers the baseline review in §7.3 and the synthetic po
 | 8 | Credit stress testing | Scenario consistency and baseline reconciliation completed |
 | 9 | Integrated validation, experiments and final reporting | Reproducible results, limitations and final README documented |
 
-The roadmap prioritizes a working baseline engine before advanced PD models. Model-specific documentation and tests are created incrementally, immediately before or alongside implementation.
-
 ## 13. Technical Standards
 
 ### 13.1 Planned Repository Structure
 
-```text
-Credit-Risk-Modeling-Validation-Framework/
-├── docs/
-│   ├── project_specification.md
-│   ├── data_dictionary.md
-│   ├── development.md
-│   ├── model_specifications/
-│   └── validation_framework.md
-├── config/
-├── data/
-│   ├── raw/
-│   ├── reference/
-│   ├── synthetic/
-│   └── processed/
-├── src/credit_risk/
-│   ├── data/
-│   ├── pd/
-│   ├── lgd/
-│   ├── ead/
-│   ├── portfolio/
-│   ├── valuation/
-│   ├── risk/
-│   ├── capital/
-│   ├── stress/
-│   └── validation/
-├── tests/
-├── notebooks/
-├── outputs/
-├── reports/
-├── pyproject.toml
-├── .gitignore
-└── README.md
-```
+| Location | Purpose |
+| --- | --- |
+| `docs/` | [Project specification](#credit-risk-modeling-and-validation-framework), [synthetic portfolio design](synthetic_portfolio_design.md), [data dictionary](data_dictionary.md), [validation framework](validation_framework.md) and [development guide](development.md) |
+| `docs/model_specifications/` | Individual model specifications as development proceeds |
+| `src/credit_risk/`, `tests/` | Reusable modules from §5.2 and their tests |
+| `config/`, `data/` | Executable settings and separate `raw/`, `reference/`, `synthetic/` and `processed/` data |
+| `notebooks/`, `outputs/`, `reports/` | Experiments, generated results and reports |
+| Repository root | `README.md`, `pyproject.toml` and `.gitignore` |
 
-Create modules in this target layout as they are needed.
+Create directories and modules as needed.
 
 ### 13.2 Implementation and Reproducibility
 
-- Use Python, NumPy, pandas, SciPy, scikit-learn and/or statsmodels, Matplotlib, and pytest as needed. Record the supported Python version and dependency versions during environment setup.
-- Use functions and modules with clear responsibilities. Prefer shared utilities and simple interfaces to unnecessary abstraction. Keep core calculation logic out of notebooks.
-- Use English names, code comments, docstrings, and project documentation. Use type hints and explicit input/output contracts for public functions where practical.
-- Separate configuration from calculation logic. Validate inputs rather than silently coercing invalid data or clipping values unless the model explicitly requires it.
-- Pass an explicit random generator or seed into stochastic routines. Avoid resetting the seed inside simulation batches. Record configuration, seed, data version and code version for reported experiments.
-- Use batched simulation where needed to bound memory consumption. Avoid retaining full scenario-by-obligor matrices unless required for diagnostics or allocation.
-- Use version control with focused commits. Do not commit credentials, restricted datasets or unnecessarily large generated outputs.
+- Declare supported Python versions, runtime dependencies and pytest settings in `pyproject.toml`. Add NumPy, pandas, SciPy, scikit-learn, statsmodels and Matplotlib as needed. Record exact versions for reference experiments.
+- Keep core calculations outside notebooks. Prefer simple interfaces and shared utilities. Use English for names, comments, docstrings and documentation. Use type hints and explicit public contracts where practical.
+- Separate settings from calculations. Reject invalid inputs. Document any intentional transformations or clipping.
+- Pass an explicit random generator or seed. Separate portfolio draws and assignments as specified in the [snapshot design](synthetic_portfolio_design.md#52-using-a-common-snapshot). Keep default simulation on a separate stream. Preserve stable ID order and avoid resetting seeds between batches.
+- Bound memory with batched simulation where needed. Record configuration, seeds, data and code versions for reported runs. Keep credentials, restricted data and unnecessarily large generated outputs out of version control.
 
 ### 13.3 Documentation and Development Workflow
 
-For each model, specify theory and assumptions, define input/output contracts, implement, test, validate, run experiments, interpret results, document limitations, and commit changes.
+This specification governs scope, common assumptions and integration. The portfolio design covers generation rules and diagnostics. The Data Dictionary defines shared fields and the Validation Framework sets acceptance policy.
 
-This specification governs scope and shared conventions. Use `data_dictionary.md` for schemas, `validation_framework.md` for common validation policy, `model_specifications/` for model details and configuration files for executable values. Update related documents and tests whenever a shared contract changes. Resolve conflicts explicitly before treating revised results as comparable.
+For each model, document its purpose, theory, assumptions, equations, interfaces, benchmarks and tolerances. Implement, test and validate it before interpreting experiments. Record applications, limitations and sources. Keep commits focused and update each document’s version when committing its revision.
 
-Model specifications should include purpose, mathematical formulation, assumptions, inputs and outputs, implementation method, validation, experiments, applications, limitations and references. The README remains a concise external overview and will be expanded once meaningful results exist.
+When a shared definition changes, update the affected specifications, configurations and tests together. Resolve discrepancies before comparing results.
 
 ## 14. Project Limitations
 
-- Synthetic portfolios cannot reproduce proprietary institution-specific default, recovery or drawdown behavior without calibration data.
-- Public datasets may have selection bias, inconsistent default definitions, incomplete histories or nonrepresentative default frequencies.
-- Structural, reduced-form, factor and actuarial models rely on distinct simplifying assumptions. No single model is presumed universally superior.
-- Tail risk estimates are sensitive to dependence, severity, parameter uncertainty, discretization and finite simulation samples.
-- The baseline omits dynamic lending behavior, interim default timing, full cash-flow evolution and many real-world credit mitigants.
-- The Basel implementation is educational and limited to selected corporate IRB calculations. The applicable Basel text version, effective date, eligibility rules and parameter treatments must be identified in the IRB model specification. Domestic implementation, supervisory approval, output floors, buffers and institution-wide capital requirements are outside the initial scope.
-- Stress scenarios describe conditional outcomes or illustrative parameter shocks. Forecasts require a separately justified and validated forecasting model.
+- Balanced sector counts, four starting grades, fixed utilization within product and segment, and a common LGD simplify the loan book. Public inputs differ in population, period and reporting unit. They cannot establish a particular bank’s risk profile.
+- Static exposures omit interim default timing, amortization, dynamic lending and many credit mitigants. Tail estimates remain sensitive to dependence, severity, parameter uncertainty and numerical precision.
+- Model comparisons depend on their assumptions. Stress results describe specified scenarios. Forecasting requires a separately validated model.
+- M13 covers selected educational corporate IRB calculations. Domestic implementation, supervisory approval, output floors, buffers and institution-wide capital requirements remain outside scope.
 
-### 14.1 Initial References
+### 14.1 Project References
 
-- Global Association of Risk Professionals (GARP), [FRM Study Materials](https://www.garp.org/frm/study-materials), Credit Risk Measurement and Management. Individual specifications will record detailed model references.
-- Basel Committee on Banking Supervision (BCBS), [Basel Framework — Calculation of RWA for credit risk](https://www.bis.org/committees/bcbs/basel-framework/standard/cre), particularly CRE31 and CRE32. The exact applicable version will be pinned before IRB implementation.
-
-#### U.S. corporate lending references
-
-| Source | Use in the portfolio design | Limit on interpretation |
-| --- | --- | --- |
-| KeyCorp, [2025 Form 10-K](https://www.sec.gov/Archives/edgar/data/91576/000162828026010546/key-20251231.htm), commercial and industrial loans | A bank can serve middle-market and large corporate clients in the same C&I book. | The disclosed portfolio also includes small businesses. It does not establish the proposed segment weights. |
-| Regions Financial, [2025 Form 10-K](https://www.sec.gov/Archives/edgar/data/1281761/000128176126000019/rf-20251231.htm), Table 9 and commercial lending discussion | Facility types and contractual maturity bands | Reported loan balances include short maturities and differ from modeled EAD. |
-| Benson and Onishi (2020), [Are There Competitive Concerns in “Middle Market” Lending?](https://www.federalreserve.gov/econres/notes/feds-notes/are-there-competitive-concerns-in-middle-market-lending-20200810.html), Table 1 | Loan-level commitments and drawn balances in 2018 Q4 for a sales-defined segment | Loan counts cannot identify the number of distinct borrowers. |
-| Chodorow-Reich et al. (2022), [Bank liquidity provision across the firm size distribution](https://doi.org/10.1016/j.jfineco.2021.06.035), Table 1 | Borrower counts and commitment sizes by total assets in 2019 Q4 | Commitments span lenders. Asset bands and sales bands classify firms differently. |
-| Greenwald, Krainer and Paul (2023), [The Credit Line Channel](https://www.frbsf.org/wp-content/uploads/wp2020-26.pdf), Figure 3.2 | Concentration of unused credit by firm size, 2012 Q3–2019 Q4 | Unused credit shares alone cannot establish a CCF or the EAD mix of this portfolio. |
+- GARP, [FRM Study Materials](https://www.garp.org/frm/study-materials), Credit Risk Measurement and Management.
+- BCBS, [Basel Framework, CRE31 and CRE32](https://www.bis.org/committees/bcbs/basel-framework/standard/cre). M13 will identify the applicable version and effective date.
+- KeyCorp, [2025 Form 10-K](https://www.sec.gov/Archives/edgar/data/91576/000162828026010546/key-20251231.htm). Its C&I business illustrates coverage of both middle-market and large corporate customers. The project chooses the borrower mix.
+- [Portfolio sources and calculations](synthetic_portfolio_design.md#references) support the choices in §§3.1 and 7.1. Individual model specifications will record model-specific sources.
 
 ### 14.2 Open Design Decisions
 
-| Decision | Status |
+| When | Decisions still open |
 | --- | --- |
-| Rating, default, spread and recovery data sources | Pending access and suitability review |
-| Borrower segments and loan eligibility | Confirm the scope in §3.1, size measure, cutoffs and borrower shares. Check the resulting EAD shares separately. |
-| Portfolio size and exposure distribution | Review obligor count, facility count distribution, loan sizes, aggregate EAD and concentration together. |
-| Facility terms and risk inputs | Specify product mix, utilization, maturities, rating mix, LGD, CCF and any conditional relationships. |
-| Industry structure and dependence | Review sector classification and weights. Specify factor loadings in the relevant models. |
-| Default definitions, as-of dates and empirical sample designs | Pending data and model specifications |
-| Model-specific statistical tolerances and minimum tail precision | Pending validation specifications |
-| CreditMetrics horizon valuation and recovery timing convention | Pending model specification |
-| CreditRisk+ discretization and recursive numerical method | Pending model specification |
-| Basel IRB reference version and eligible corporate subclass | Pending model specification |
-| Python environment and exact dependency versions | Initial development environment established and verified. See `docs/development.md`. Exact dependency locking for reference experiments remains pending. |
+| Phase 1 | Select the reference snapshot date and input versions. Set numerical and sampling tolerances for the generator and initial model checks. |
+| Phase 2 onward | Define minimum tail precision and model-specific tolerances as each engine enters development. |
+| Phases 3–4 | Specify factor loadings and correlations. Select empirical samples, events, market inputs and calibration periods for M02–M04. |
+| Phases 5–6 | Specify stochastic severity, CreditRisk+ discretization and recursion, and the CreditMetrics transition data, horizon valuation and recovery timing. |
+| Phase 7 | Select the applicable Basel text, eligible corporate exposures and regulatory parameter treatments. |
+| Reference experiments | Pin the exact dependency versions for reproducible runs. |
 
 ### 14.3 Revision History
 
@@ -463,3 +377,4 @@ Model specifications should include purpose, mathematical formulation, assumptio
 | --- | --- | --- |
 | 0.1.0 | 2026-12-16 | Initial project specification covering scope, model inventory, architecture, shared conventions, validation principles and development roadmap |
 | 0.2.0 | 2026-12-19 | Proposed a U.S. C&I loan portfolio, distinguished evidence from design choices and added review criteria for the provisional baseline. |
+| 0.3.0 | 2026-12-24 | Aligned the loan baseline with Synthetic Portfolio Design v0.3.0, reconciled the EAD target with borrower commitment limits, and clarified snapshot reuse and Phase 1 checks. |
