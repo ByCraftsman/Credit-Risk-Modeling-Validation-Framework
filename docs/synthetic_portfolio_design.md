@@ -197,7 +197,7 @@ Since the baseline restricts CCFs to $[0,1]$, $0\le EAD_i\le C_i\le H$. A separa
 
 ### 3.2 Solve for commitments and EAD together
 
-**Proposed change.** Project Specification §7.1 scales all initial balances by one factor. A final uniform increase can breach a binding limit. Apply the common scale to each size score **inside** the limit and solve for the target after CCFs. Let $E_\star=10{,}000{,}000{,}000$ USD and let $A$ be the scale in USD.
+**Scaling rule.** A uniform increase in final balances can breach a borrower's commitment limit. Apply the common scale to each size score **inside** the limit and solve for the target after CCFs. Let $E_\star=10{,}000{,}000{,}000$ USD and let $A$ be the scale in USD.
 
 $$
 C_i(A)=\min(A r_i,H),\qquad
