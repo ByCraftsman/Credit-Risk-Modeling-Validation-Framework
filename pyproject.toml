@@ -7,7 +7,7 @@ name = "credit-risk-modeling-validation-framework"
 version = "0.1.0.dev0"
 description = "Corporate credit risk modeling and validation."
 requires-python = ">=3.12"
-dependencies = []
+dependencies = ["numpy>=2.1"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8.4,<10"]
