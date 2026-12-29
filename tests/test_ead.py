@@ -89,9 +89,9 @@ def test_rejects_invalid_inputs(
 
 
 def test_single_facility_return_types() -> None:
-    """Keep the distinction between NumPy scalars and a one-row batch."""
+    """Preserve sub-cent EAD for NumPy scalars and a one-row batch."""
     drawn = np.array([80_000])
-    undrawn = np.array([40_000])
+    undrawn = np.array([40_000.25])
     ccf = np.array([0.50])
 
     scalar = calculate_ead(
@@ -99,10 +99,11 @@ def test_single_facility_return_types() -> None:
     )
     batch = calculate_ead(drawn_amount=drawn, undrawn_amount=undrawn, ccf=ccf)
 
+    expected = 100_000.125
     assert type(scalar) is float
-    assert scalar == 100_000.0
+    assert scalar == expected
     assert type(batch) is np.ndarray
-    np.testing.assert_array_equal(batch, np.array([100_000.0]), strict=True)
+    np.testing.assert_array_equal(batch, np.array([expected]), strict=True)
 
 
 def test_batch_with_shared_ccf() -> None:
@@ -158,7 +159,12 @@ def test_rejects_invalid_shapes(drawn: Any, undrawn: Any, ccf: Any) -> None:
         pytest.param("ccf", np.array([True, False]), TypeError, id="bool-array"),
         pytest.param("ccf", np.array(["0.5", "0.25"]), TypeError, id="string-array"),
         pytest.param("ccf", np.ma.array([0.5, 0.25]), TypeError, id="masked-array"),
-        pytest.param("drawn_amount", np.array([80, -1]), ValueError, id="negative-row"),
+        pytest.param(
+            "drawn_amount", np.array([80, -1]), ValueError, id="negative-drawn-row"
+        ),
+        pytest.param(
+            "undrawn_amount", np.array([40, -1]), ValueError, id="negative-undrawn-row"
+        ),
         pytest.param("ccf", np.array([0.50, np.nan]), ValueError, id="nan-row"),
         pytest.param("ccf", np.array([0.50, 1.01]), ValueError, id="invalid-ccf-row"),
     ],
