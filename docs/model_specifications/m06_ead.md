@@ -1,6 +1,6 @@
 # M06 — CCF-based Exposure at Default
 
-**Version** 0.1.0 · **Status** Draft for review · **Date** 2026-12-29
+**Version** 0.1.1 · **Status** Implementation baseline · **Date** 2027-01-02
 
 ## 1. Purpose and scope
 
